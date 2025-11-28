@@ -42,25 +42,29 @@ NO_AUDIO = "Без звука"
 # Пока идёт запись, превью и не нужно.
 PREVIEW_FPS = 25
 
-AUTOSTOP_CHOICES = ["Без ограничения", "5 минут", "15 минут", "30 минут", "60 минут"]
+AUTOSTOP_CHOICES = ["Без ограничения", "1 минута", "3 минуты", "5 минут", "15 минут", "30 минут", "60 минут"]
 COUNTDOWN_CHOICES = ["0", "3", "5"]
 
-# Светлая тема под Apple: серое полотно, белые карточки
-BG = "#f5f5f7"
-CARD = "#ffffff"
-FIELD = "#f5f5f7"
-BORDER = "#e4e4e9"
-HAIR = "#ececf0"
-TEXT = "#1d1d1f"
-MUTED = "#6e6e73"
-ACCENT = "#0071e3"
-ACCENT_HOVER = "#0077ed"
-REC = "#ff3b30"
-REC_HOVER = "#ff4f45"
-SEG_BG = "#e9e9ee"
-ACTIVE_SEG = "#ffffff"
-OK = "#34c759"
+# Тёмная тема: как OBS/Discord — тёмный фон, серые карточки, один яркий акцент.
+# Раньше была светлая «под Apple» с синим — выглядела как шаблон, выбросил.
+BG = "#1b1c21"
+CARD = "#232429"
+FIELD = "#2b2c33"
+BORDER = "#35363e"
+HAIR = "#2e2f36"
+TEXT = "#e9e9ec"
+MUTED = "#9a9aa4"
+ACCENT = "#ff7a18"
+ACCENT_HOVER = "#ff8d3d"
+REC = "#ff453a"
+REC_HOVER = "#ff5d52"
+SEG_BG = "#2f3038"
+ACTIVE_SEG = "#3a3b45"
+OK = "#30d158"
 
+# UI_FONT = "Segoe UI"
+# Segoe UI в тёмной теме читается мелко, системная - "Segoe UI Variable" уже,
+# но пусть остаётся Segoe UI: а на Windows у неё есть нативное сглаживание.
 UI_FONT = "Segoe UI"
 
 # CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS:
