@@ -24,9 +24,9 @@ from PIL import Image, ImageTk
 
 from .audio import AudioRecorder, list_audio_sources
 from .config import (
-    AUTOSTOP_CHOICES, BG, CARD, CODECS, CONFIG_PATH, COUNTDOWN_CHOICES,
-    CREATE_FLAGS, DEFAULT_OUT_DIR, FPS_CHOICES, LOG_PATH, NO_AUDIO, PRESETS, PREVIEW_FPS,
-    SCALES, TEXT, UI_FONT,
+    ACCENT, ACCENT_HOVER, AUTOSTOP_CHOICES, BG, BORDER, CARD, CODECS, CONFIG_PATH,
+    COUNTDOWN_CHOICES, CREATE_FLAGS, DEFAULT_OUT_DIR, FIELD, FPS_CHOICES, LOG_PATH,
+    MUTED, NO_AUDIO, OK, PRESETS, PREVIEW_FPS, REC, REC_HOVER, SCALES, TEXT, UI_FONT,
 )
 from .core import (
     FFMPEG, audio_level, build_capture_cmd, get_monitors, mux_av,
@@ -107,9 +107,115 @@ class App(tk.Tk):
         # поэтому откладываем на первый кадр.
         self.after(100, self._apply_window_icon)
 
+        # Глобальный хоткей F9: старт/стоп, даже когда игра в фокусе.
+        # Делаем на message-only окне, чтобы не мешать ничему на рабочем столе.
+        self._hotkey_queue = queue.Queue()
+        self._start_hotkey_thread()
+        self.after(200, self._poll_hotkey)
+
         self.after(200, self._preview_start)
         self.after(33, self._preview_poll)
         self.after(500, self._tick)
+
+    # ---------- глобальный хоткей ----------
+
+    def _log(self, text):
+        try:
+            with open(Path(os.environ.get("TEMP", ".")) / "kadro_crash.log", "a",
+                      encoding="utf-8") as f:
+                f.write(f"\n{datetime.now():%H:%M:%S}  {text}\n")
+        except Exception:
+            pass
+
+    def _start_hotkey_thread(self):
+        """Отдельный поток: невидимое окно ловит WM_HOTKEY и кладёт событие в очередь."""
+        import threading as _t
+        self._hotkey_thread = _t.Thread(
+            target=App._hotkey_loop, args=(self._hotkey_queue,), daemon=True)
+        self._hotkey_thread.start()
+
+    @staticmethod
+    def _hotkey_loop(q):
+        import ctypes as ct
+        from ctypes import wintypes as wt
+
+        user32 = ct.WinDLL("user32", use_last_error=True)
+        kernel32 = ct.WinDLL("kernel32", use_last_error=True)
+
+        WNDPROC = ct.WINFUNCTYPE(ct.c_longlong, wt.HWND, ct.c_uint, wt.WPARAM, wt.LPARAM)
+
+        class WNDCLASSW(ct.Structure):
+            _fields_ = [
+                ("style", ct.c_uint),
+                ("lpfnWndProc", WNDPROC),
+                ("cbClsExtra", ct.c_int),
+                ("cbWndExtra", ct.c_int),
+                ("hInstance", wt.HINSTANCE),
+                ("hIcon", wt.HICON),
+                ("hCursor", wt.HANDLE),
+                ("hbrBackground", wt.HBRUSH),
+                ("lpszMenuName", wt.LPCWSTR),
+                ("lpszClassName", wt.LPCWSTR),
+            ]
+
+        msg = wt.MSG()
+
+        @WNDPROC
+        def wnd_proc(hwnd, uMsg, wParam, lParam):
+            if uMsg == 0x0312:  # WM_HOTKEY
+                q.put("toggle")
+                return 0
+            return user32.DefWindowProcW(hwnd, uMsg, wParam, lParam)
+
+        cls = WNDCLASSW()
+        cls.lpfnWndProc = wnd_proc
+        cls.hInstance = kernel32.GetModuleHandleW(None)
+        cls.lpszClassName = "KadroHotkeyWnd"
+        user32.RegisterClassW.argtypes = [ct.POINTER(WNDCLASSW)]
+        user32.RegisterClassW.restype = wt.ATOM
+        user32.CreateWindowExW.argtypes = [
+            ct.c_uint, wt.LPCWSTR, wt.LPCWSTR, ct.c_uint, ct.c_int, ct.c_int,
+            ct.c_int, ct.c_int, wt.HWND, wt.HMENU, wt.HINSTANCE, wt.LPVOID]
+        user32.CreateWindowExW.restype = wt.HWND
+        user32.RegisterHotKey.argtypes = [wt.HWND, ct.c_int, ct.c_uint, ct.c_uint]
+        user32.RegisterHotKey.restype = wt.BOOL
+        user32.RegisterClassW(ct.byref(cls))
+        hwnd = user32.CreateWindowExW(0, "KadroHotkeyWnd", None, 0,
+                                      0, 0, 0, 0, -3, None,
+                                      cls.hInstance, None)
+        # MOD_NOREPEAT(0x4000) + VK_F9(0x78) — нажал раз, сработало один раз
+        ok = user32.RegisterHotKey(hwnd, 1, 0x4000, 0x78)
+        try:
+            with open(Path(os.environ.get("TEMP", ".")) / "kadro_crash.log", "a",
+                      encoding="utf-8") as f:
+                f.write(f"\n{datetime.now():%H:%M:%S}  hotkey thread ok={ok} hwnd={hwnd}\n")
+        except Exception:
+            pass
+
+        while True:
+            r = user32.GetMessageW(ct.byref(msg), None, 0, 0)
+            if r in (0, -1):
+                break
+            user32.TranslateMessage(ct.byref(msg))
+            user32.DispatchMessageW(ct.byref(msg))
+
+    def _poll_hotkey(self):
+        """Tk забирает нажатия из очереди (поток не может трогать Tk напрямую)."""
+        try:
+            while True:
+                self._hotkey_queue.get_nowait()
+                self._on_hotkey()
+        except queue.Empty:
+            pass
+        self.after(200, self._poll_hotkey)
+
+    def _on_hotkey(self):
+        """F9: если пишем — стоп, иначе — старт."""
+        running = self.video_proc and self.video_proc.poll() is None
+        if running or self.counting_down:
+            self.stop()
+        else:
+            self.start()
 
     def _apply_window_icon(self):
         # В собранном exe картинки лежат во временной папке _MEIPASS, в исходниках — в assets/
@@ -223,7 +329,7 @@ class App(tk.Tk):
             tk.Label(titles, image=logo, bg=BG).pack(side="left", padx=(0, 12))
         tk.Label(titles, text="Kadro", bg=BG, fg=TEXT,
                  font=(UI_FONT, 22, "bold")).pack(side="left", anchor="w")
-        tk.Label(titles, text="Экран и звук в один клик", bg=BG, fg="#6e6e73",
+        tk.Label(titles, text="Снимай, не отвлекаясь", bg=BG, fg=MUTED,
                  font=(UI_FONT, 11)).pack(anchor="w", pady=(2, 0))
 
         self.status_pill = tk.Canvas(head, width=136, height=34, bg=BG,
@@ -248,11 +354,11 @@ class App(tk.Tk):
         self.tab_bar = Segmented(holder, TABS, self.var_tab)
         self.tab_bar.pack(fill="x")
 
-        pages = tk.Frame(holder, bg="#ffffff")
+        pages = tk.Frame(holder, bg=CARD)
         pages.pack(fill="both", expand=True, pady=(14, 0))
         self.pages = {}
         for name in TABS:
-            self.pages[name] = tk.Frame(pages, bg="#ffffff")
+            self.pages[name] = tk.Frame(pages, bg=CARD)
         self.var_tab.trace_add("write", lambda *a: self._show_tab())
 
         self._build_screen_tab(self.pages["Экран"], monitor_names)
@@ -260,24 +366,24 @@ class App(tk.Tk):
         self._build_sound_tab(self.pages["Звук"], audio_names)
         self._build_more_tab(self.pages["Ещё"])
 
-        foot = tk.Frame(holder, bg="#ffffff")
+        foot = tk.Frame(holder, bg=CARD)
         foot.pack(fill="x", pady=(12, 0))
         foot.grid_columnconfigure(0, weight=1)
         foot.grid_columnconfigure(1, weight=1)
         self.folder_button = Button(foot, "Папка", self._pick_folder, parent_bg=CARD,
-                                    bg="#f5f5f7", fg=TEXT, hover="#ececf1", radius=10,
+                                    bg=FIELD, fg=TEXT, hover=BORDER, radius=10,
                                     height=38, font=(UI_FONT, 11))
         self.folder_button.grid(row=0, column=0, sticky="ew", padx=(0, 6))
         self.library_button = Button(foot, "Записи", self._open_player, parent_bg=CARD,
-                                     bg="#f5f5f7", fg=TEXT, hover="#ececf1", radius=10,
+                                     bg=FIELD, fg=TEXT, hover=BORDER, radius=10,
                                      height=38, font=(UI_FONT, 11))
         self.library_button.grid(row=0, column=1, sticky="ew", padx=(6, 0))
-        tk.Label(holder, textvariable=self.var_disk, bg="#ffffff", fg="#6e6e73",
+        tk.Label(holder, textvariable=self.var_disk, bg=CARD, fg=MUTED,
                  font=(UI_FONT, 10), anchor="w", wraplength=330,
                  justify="left").pack(fill="x", pady=(8, 0))
 
     def _caption(self, parent, text):
-        tk.Label(parent, text=text, bg="#ffffff", fg="#6e6e73", font=(UI_FONT, 10),
+        tk.Label(parent, text=text, bg=CARD, fg=MUTED, font=(UI_FONT, 10),
                  anchor="w").pack(fill="x", pady=(12, 0))
 
     def _combo(self, parent, var, values):
@@ -288,31 +394,31 @@ class App(tk.Tk):
         return cb
 
     def _two_column(self, parent, left, right):
-        row = tk.Frame(parent, bg="#ffffff")
+        row = tk.Frame(parent, bg=CARD)
         row.pack(fill="x", pady=(8, 0))
         row.grid_columnconfigure(0, weight=1)
         row.grid_columnconfigure(1, weight=1)
         for i, (label, values, var) in enumerate((left, right)):
-            cell = tk.Frame(row, bg="#ffffff")
+            cell = tk.Frame(row, bg=CARD)
             cell.grid(row=0, column=i, sticky="ew", padx=(0, 6) if i == 0 else (6, 0))
             self._caption(cell, label)
             self._combo(cell, var, values)
 
     def _switch_row(self, parent, text, var, hint=None):
-        row = tk.Frame(parent, bg="#ffffff")
+        row = tk.Frame(parent, bg=CARD)
         row.pack(fill="x", pady=(10, 0))
-        box = tk.Frame(row, bg="#ffffff")
+        box = tk.Frame(row, bg=CARD)
         box.pack(side="left", fill="x", expand=True)
-        tk.Label(box, text=text, bg="#ffffff", fg=TEXT, font=(UI_FONT, 11),
+        tk.Label(box, text=text, bg=CARD, fg=TEXT, font=(UI_FONT, 11),
                  anchor="w").pack(fill="x")
         if hint:
-            tk.Label(box, text=hint, bg="#ffffff", fg="#6e6e73", font=(UI_FONT, 10),
+            tk.Label(box, text=hint, bg=CARD, fg=MUTED, font=(UI_FONT, 10),
                      anchor="w", wraplength=210, justify="left").pack(fill="x", pady=(1, 0))
 
-        right = tk.Frame(row, bg="#ffffff")
+        right = tk.Frame(row, bg=CARD)
         right.pack(side="right")
-        state_label = tk.Label(right, text="Вкл" if var.get() else "Выкл", bg="#ffffff",
-                               fg="#0071e3" if var.get() else "#6e6e73",
+        state_label = tk.Label(right, text="Вкл" if var.get() else "Выкл", bg=CARD,
+                               fg=ACCENT if var.get() else MUTED,
                                font=(UI_FONT, 10, "bold"))
         state_label.pack(side="left", padx=(0, 8))
         sw = Switch(right, var, parent_bg=CARD)
@@ -321,7 +427,7 @@ class App(tk.Tk):
         def sync(*_a):
             on = bool(var.get())
             state_label.configure(text="Вкл" if on else "Выкл",
-                                  fg="#0071e3" if on else "#6e6e73")
+                                  fg=ACCENT if on else MUTED)
 
         var.trace_add("write", sync)
         self.switches.append(sw)
@@ -346,11 +452,11 @@ class App(tk.Tk):
         self.preset_seg.pack(fill="x", pady=(8, 0))
         self.segments.append(self.preset_seg)
 
-        cqp_row = tk.Frame(page, bg="#ffffff")
+        cqp_row = tk.Frame(page, bg=CARD)
         cqp_row.pack(fill="x", pady=(16, 0))
-        tk.Label(cqp_row, text="Сжатие", bg="#ffffff", fg=TEXT, font=(UI_FONT, 11),
+        tk.Label(cqp_row, text="Сжатие", bg=CARD, fg=TEXT, font=(UI_FONT, 11),
                  ).pack(side="left")
-        tk.Label(cqp_row, textvariable=self.var_quality_label, bg="#ffffff", fg="#6e6e73",
+        tk.Label(cqp_row, textvariable=self.var_quality_label, bg=CARD, fg=MUTED,
                  font=(UI_FONT, 10)).pack(side="right")
         self.quality_slider = Slider(page, self.var_quality, 14, 34, self._on_quality,
                                      parent_bg=CARD)
@@ -377,7 +483,7 @@ class App(tk.Tk):
         self.format_seg.pack(fill="x", pady=(8, 0))
         self.segments.append(self.format_seg)
 
-        tk.Frame(page, bg="#ffffff", height=14).pack(fill="x")
+        tk.Frame(page, bg=CARD, height=14).pack(fill="x")
         self._caption(page, "Автостоп")
         self.combo_autostop = self._combo(page, self.var_autostop, AUTOSTOP_CHOICES)
         self._switch_row(page, "Открыть запись после", self.var_open_after,
@@ -388,19 +494,22 @@ class App(tk.Tk):
         bar.grid(row=2, column=0, sticky="ew", padx=24, pady=(16, 20))
         b = bar.inner
         b.grid_columnconfigure(1, weight=1)
-        tk.Label(b, textvariable=self.var_time, bg="#ffffff", fg=TEXT,
+        tk.Label(b, textvariable=self.var_time, bg=CARD, fg=TEXT,
                  font=(UI_FONT, 24, "bold"), width=5, anchor="w").grid(
             row=0, column=0, rowspan=2, sticky="w")
-        tk.Label(b, textvariable=self.var_status, bg="#ffffff", fg="#6e6e73",
-                 font=(UI_FONT, 11), anchor="w").grid(row=0, column=1, rowspan=2,
+        tk.Label(b, textvariable=self.var_status, bg=CARD, fg=MUTED,
+                 font=(UI_FONT, 11), anchor="w").grid(row=0, column=1,
                                                       sticky="w", padx=(16, 0))
-        self.stop_button = Button(b, "■", self.stop, parent_bg=CARD, bg="#f5f5f7",
-                                  fg="#6e6e73", hover="#ececf1", radius=24, height=48,
+        self.stop_button = Button(b, "■", self.stop, parent_bg=CARD, bg=FIELD,
+                                  fg=MUTED, hover=BORDER, radius=24, height=48,
                                   width=48, font=(UI_FONT, 12, "bold"))
         self.stop_button.grid(row=0, column=2, rowspan=2, padx=(10, 10))
         self.stop_button.set_state("disabled")
-        self.record_button = Button(b, "Запись", self.start, parent_bg=CARD, bg="#ff3b30",
-                                    fg="#ffffff", hover="#ff4f45", disabled_bg="#f2d2d0",
+        self.hint_f9 = tk.Label(b, text="F9 — старт/стоп", bg=CARD, fg=MUTED,
+                                font=(UI_FONT, 10))
+        self.hint_f9.grid(row=1, column=1, sticky="w", padx=(16, 0))
+        self.record_button = Button(b, "Запись", self.start, parent_bg=CARD, bg=REC,
+                                    fg="#ffffff", hover=REC_HOVER, disabled_bg="#4a2a28",
                                     disabled_fg="#ffffff", radius=24, height=48, width=180,
                                     font=(UI_FONT, 13, "bold"), dot="#ffffff")
         self.record_button.grid(row=0, column=3, rowspan=2)
@@ -415,10 +524,10 @@ class App(tk.Tk):
         busy = state in ("Запись", "Сохранение")
         from .widgets import rounded_rect
         rounded_rect(c, 0, 0, w - 1, h - 1, h / 2,
-                     fill="#fff1f0" if busy else "#ffffff",
-                     outline="#f0d2cf" if busy else "#e4e4e9")
+                     fill="#3a2525" if busy else "#26272e",
+                     outline="#4a2a28" if busy else "#35363e")
         c.create_oval(15, h / 2 - 4, 23, h / 2 + 4,
-                      fill="#ff3b30" if busy else "#34c759", outline="")
+                      fill=REC if busy else OK, outline="")
         c.create_text(32, h / 2, text=state, anchor="w", fill=TEXT, font=(UI_FONT, 11))
 
     def _set_state(self, state: str):
@@ -731,16 +840,15 @@ class App(tk.Tk):
     def _set_busy(self, busy: bool):
         self.record_button.set_state("disabled" if busy else "normal")
         self.stop_button.set_state("normal" if busy else "disabled")
-        self.stop_button.bg = "#ff3b30" if busy else "#f5f5f7"
-        self.stop_button.hover = "#ff4f45" if busy else "#ececf1"
-        self.stop_button.fg = "#ffffff" if busy else "#6e6e73"
+        self.stop_button.bg = REC if busy else FIELD
+        self.stop_button.hover = REC_HOVER if busy else BORDER
+        self.stop_button.fg = "#ffffff" if busy else MUTED
         self.stop_button._draw()
         self._lock_settings(busy)
 
     # ---------- запись ----------
 
     def start(self):
-        # TODO: добавить глобальный хоткей Start/Stop (F9) — висит в планах, руки не дошли
         if self.video_proc and self.video_proc.poll() is None or self.counting_down:
             return
         countdown = int(self.var_countdown.get() or 0)
@@ -792,10 +900,10 @@ class App(tk.Tk):
 
         mon_idx = self._monitor_index()
         w, h = self.monitors[mon_idx][2], self.monitors[mon_idx][3]
-        stamp = f"record {datetime.now():%Y-%m-%d %H-%M-%S}"
+        stamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
         ext = "mkv" if self.var_container.get() == "MKV" else "mp4"
-        self.out_file = out_dir / f"{stamp}.{ext}"
-        self.tmp_video = out_dir / f"{stamp}.video.{ext}"
+        self.out_file = out_dir / f"Kadro_{stamp}.{ext}"
+        self.tmp_video = out_dir / f"Kadro_{stamp}.video.{ext}"
 
         audio_specs = self._audio_specs()
         self.tmp_audio = [out_dir / f"{stamp}.a{i}.m4a" for i in range(len(audio_specs))]
@@ -917,7 +1025,7 @@ class App(tk.Tk):
                       and self.out_file.stat().st_size > 0)
         if ok:
             mb = self.out_file.stat().st_size / 1048576
-            self.var_status.set(f"Готово · {self.out_file.name} · {mb:.1f} МБ")
+            self.pending_status = f"Сохранено: {self.out_file.name} · {mb:.1f} МБ"
             if self.had_audio:
                 threading.Thread(target=self._warn_quiet_audio,
                                  args=(self.out_file,), daemon=True).start()
