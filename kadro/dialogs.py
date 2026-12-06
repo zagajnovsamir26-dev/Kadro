@@ -17,7 +17,8 @@ from pathlib import Path
 from PIL import Image, ImageTk
 
 from .config import (
-    BORDER, CARD, CREATE_FLAGS, FIELD, MUTED, REC, TEXT, UI_FONT,
+    ACCENT, ACCENT_HOVER, BG, BORDER, CARD, CREATE_FLAGS, FIELD, MUTED, REC, REC_HOVER,
+    TEXT, UI_FONT,
 )
 from .core import FFMPEG, FFPROBE, FFPLAY, HAVE_FFPLAY, fmt_time, media_info
 from .widgets import Button, rounded_rect
@@ -49,7 +50,7 @@ class FolderPicker(tk.Toplevel):
         mid = tk.Frame(self, bg=CARD)
         mid.pack(fill="both", expand=True, padx=14)
         self.listbox = tk.Listbox(mid, bg=FIELD, fg=TEXT, relief="flat", activestyle="none",
-                                  highlightthickness=0, selectbackground="#33475e",
+                                  highlightthickness=0, selectbackground="#4a4035",
                                   selectforeground=TEXT, font=(UI_FONT, 9), height=9, bd=0)
         sb = tk.Scrollbar(mid, orient="vertical", command=self.listbox.yview,
                           bg=FIELD, troughcolor=CARD, activebackground=BORDER,
@@ -67,7 +68,7 @@ class FolderPicker(tk.Toplevel):
         Button(row, "Отмена", self._cancel, parent_bg=CARD, bg=FIELD, fg=MUTED,
                hover=BORDER, radius=10, height=32, width=92).pack(side="right")
         Button(row, "Выбрать", self._ok, parent_bg=CARD, bg=REC, fg="#ffffff",
-               hover="#ff6672", radius=10, height=32, width=110).pack(side="right", padx=(0, 8))
+               hover=REC_HOVER, radius=10, height=32, width=110).pack(side="right", padx=(0, 8))
 
         self.bind("<Escape>", lambda _e: self._cancel())
         self.geometry("520x380")
@@ -143,7 +144,7 @@ class Player(tk.Toplevel):
     def __init__(self, master, folder: Path):
         super().__init__(master)
         self.title("Записи")
-        self.configure(bg="#f5f5f7")
+        self.configure(bg=BG)
         self.geometry("1080x680")
         self.minsize(780, 500)
         self.transient(master)
@@ -175,7 +176,7 @@ class Player(tk.Toplevel):
         self.after(60, self._tick)
 
     def _build(self):
-        body = tk.Frame(self, bg="#f5f5f7")
+        body = tk.Frame(self, bg=BG)
         body.pack(fill="both", expand=True, padx=14, pady=14)
         body.grid_rowconfigure(0, weight=1)
         body.grid_columnconfigure(1, weight=1)
@@ -191,7 +192,7 @@ class Player(tk.Toplevel):
         wrap = tk.Frame(side, bg=CARD)
         wrap.pack(fill="both", expand=True, padx=12)
         self.listbox = tk.Listbox(wrap, bg=FIELD, fg=TEXT, relief="flat", bd=0,
-                                  selectbackground="#33475e", selectforeground=TEXT,
+                                  selectbackground="#4a4035", selectforeground=TEXT,
                                   font=(UI_FONT, 9), highlightthickness=0, activestyle="none",
                                   exportselection=False)
         sb = tk.Scrollbar(wrap, orient="vertical", command=self.listbox.yview,
@@ -209,7 +210,7 @@ class Player(tk.Toplevel):
         Button(row, "Папка", self._open_folder, parent_bg=CARD, bg=FIELD, fg=TEXT,
                hover=BORDER, radius=10, height=32, width=140).pack(side="right")
 
-        right = tk.Frame(body, bg="#f5f5f7")
+        right = tk.Frame(body, bg=BG)
         right.grid(row=0, column=1, sticky="nsew", padx=(12, 0))
         right.grid_rowconfigure(0, weight=1)
         right.grid_columnconfigure(0, weight=1)
@@ -223,7 +224,7 @@ class Player(tk.Toplevel):
         controls.grid_columnconfigure(2, weight=1)
 
         self.btn_play = Button(controls, "▶ Смотреть", self._toggle, parent_bg=CARD,
-                               bg="#0071e3", fg="#ffffff", hover="#3f7fd0", radius=12,
+                               bg=ACCENT, fg="#ffffff", hover=ACCENT_HOVER, radius=12,
                                height=38, width=132, font=(UI_FONT, 9, "bold"))
         self.btn_play.grid(row=0, column=0, padx=(10, 10), pady=10)
         self.btn_sound = Button(
@@ -448,7 +449,7 @@ class Player(tk.Toplevel):
         frac = max(0.0, min(1.0, frac))
         rounded_rect(c, 0, 0, w, h, h // 2, fill=FIELD, outline="")
         if frac > 0:
-            rounded_rect(c, 0, 0, max(h, int(w * frac)), h, h // 2, fill="#0071e3",
+            rounded_rect(c, 0, 0, max(h, int(w * frac)), h, h // 2, fill=ACCENT,
                          outline="")
 
     def _sync_ui(self):

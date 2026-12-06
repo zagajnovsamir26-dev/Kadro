@@ -8,7 +8,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from .config import (
-    ACCENT, BG, BORDER, CARD, FIELD, MUTED, SEG_BG, TEXT, UI_FONT,
+    ACCENT, ACTIVE_SEG, BG, BORDER, CARD, FIELD, MUTED, SEG_BG, TEXT, UI_FONT,
 )
 
 
@@ -154,7 +154,7 @@ class Switch(tk.Canvas):
         w, h = self.winfo_width() or self.w, self.winfo_height() or self.h
         if w < 4 or h < 4:
             return
-        off, on = (0xD2, 0xD2, 0xD9), (0x00, 0x71, 0xE3)
+        off, on = (0x53, 0x54, 0x5C), (0xFF, 0x7A, 0x18)
         k = max(0.0, min(1.0, self._pos))
         color = "#%02x%02x%02x" % tuple(int(off[i] + (on[i] - off[i]) * k) for i in range(3))
 
@@ -168,7 +168,7 @@ class Switch(tk.Canvas):
         r = rad - 3
         cx = rad + (w - 2 * rad) * k
         cy = h / 2
-        self.create_oval(cx - r, cy - r + 1, cx + r, cy + r + 1, fill="#e2e2e8", outline="")
+        self.create_oval(cx - r, cy - r + 1, cx + r, cy + r + 1, fill="#3a3b44", outline="")
         self.create_oval(cx - r, cy - r, cx + r, cy + r, fill="#ffffff", outline="")
 
     def _toggle(self, _=None):
@@ -246,11 +246,11 @@ class Slider(tk.Canvas):
         h = self.winfo_height() or int(self["height"])
         pad = 10
         y = h / 2
-        rounded_rect(self, pad, y - 2, w - pad, y + 2, 2, fill="#e4e4e9", outline="")
+        rounded_rect(self, pad, y - 2, w - pad, y + 2, 2, fill=BORDER, outline="")
         x = pad + (w - 2 * pad) * self._frac()
         if x > pad + 2:
             rounded_rect(self, pad, y - 2, x, y + 2, 2, fill=ACCENT, outline="")
-        self.create_oval(x - 8, y - 8, x + 8, y + 8, fill="#ffffff", outline="#d9d9df")
+        self.create_oval(x - 8, y - 8, x + 8, y + 8, fill="#2b2c33", outline="#3a3b44")
         self.create_oval(x - 5, y - 5, x + 5, y + 5, fill=ACCENT, outline="")
 
 
@@ -304,7 +304,7 @@ class ScrollArea(tk.Frame):
             return
         top = lo * h
         bot = max(top + 24, hi * h)
-        rounded_rect(self.bar, 2, top, 8, bot, 3, fill="#c9c9d0", outline="")
+        rounded_rect(self.bar, 2, top, 8, bot, 3, fill="#4a4b55", outline="")
 
     def _bar_jump(self, e):
         h = max(1, self.bar.winfo_height())
@@ -336,12 +336,12 @@ class Segmented(tk.Canvas):
         cur = self.variable.get()
         idx = self.options.index(cur) if cur in self.options else 0
         x0 = idx * cw
-        rounded_rect(self, x0 + 2, 2, x0 + cw - 2, h - 2, (h - 4) / 2, fill="#ffffff",
+        rounded_rect(self, x0 + 2, 2, x0 + cw - 2, h - 2, (h - 4) / 2, fill=ACTIVE_SEG,
                      outline=BORDER)
         for i, name in enumerate(self.options):
             fg = TEXT if i == idx else MUTED
             if not self._enabled:
-                fg = "#b7b7bd"
+                fg = "#5a5b64"
             self.create_text(i * cw + cw / 2, h / 2, text=name, fill=fg, font=(UI_FONT, 11),
                              anchor="center")
 
@@ -377,13 +377,13 @@ def style_combobox(root):
                  selectforeground=TEXT, padding=7, relief="flat", arrowsize=12,
                  font=(UI_FONT, 11))
     st.map("Flat.TCombobox",
-           fieldbackground=[("readonly", FIELD), ("disabled", "#f7f7f9")],
+           fieldbackground=[("readonly", FIELD), ("disabled", "#232429")],
            background=[("readonly", FIELD), ("active", FIELD), ("pressed", FIELD)],
-           foreground=[("disabled", "#b0b0b6")],
-           arrowcolor=[("disabled", "#c3c3c9")],
+           foreground=[("disabled", "#6a6b74")],
+           arrowcolor=[("disabled", "#5a5b64")],
            bordercolor=[("focus", ACCENT), ("!focus", "fieldbackground")])
     for opt, val in (("background", FIELD), ("foreground", TEXT),
-                     ("selectBackground", "#e8f0fb"), ("selectForeground", TEXT),
+                     ("selectBackground", "#3a3b44"), ("selectForeground", TEXT),
                      ("borderwidth", 0), ("relief", "flat"), ("highlightthickness", 0),
                      ("font", f"{{{UI_FONT}}} 11")):
         root.option_add(f"*TCombobox*Listbox.{opt}", val)
