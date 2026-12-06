@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+build/
+dist/
+build_out/
+*.spec
+config.json
+.DS_Store
+Thumbs.db
+
+# локальные файлы разработки: не для репозитория
+ScreenRec.pyw
+Запись экрана.bat
+src/
+kadro-icon.jpg
+kadro-logo-letter.jpg
